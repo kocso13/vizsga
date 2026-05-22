@@ -1,0 +1,80 @@
+I. RÉSZ: WINDOWS SZERVER TELEPÍTÉS ÉS KONFIGURÁLÁS1-3. Tartományvezérlő (AD DS) és DNS beállításaA modern Windows Server rendszerekben a dcpromo parancs már nem létezik. Ha azt keresed, megbuksz a vizsgán.A helyes sorrend:Statikus IP beállítása (Kötelező lépés a telepítés előtt!):Nyisd meg a hálózati kapcsolatokat (ncpa.cpl).Az IPv4 tulajdonságainál adj meg egy fix IP-címet (pl. 192.168.50.1), a maszk 255.255.255.0.A DNS kiszolgálóhoz a saját magára mutató IP-címet vagy a 127.0.0.1-et kell beírnod, mivel ez a gép lesz a DNS szerver is!Szerepkör hozzáadása: Server Manager $\rightarrow$ Add roles and features $\rightarrow$ Válaszd ki az Active Directory Domain Services-t (a DNS-t automatikusan fel fogja ajánlani, vagy pipáld be). Telepítsd fel.Előléptetés (Promote): A telepítés végeztével kattints a felső menüsorban lévő sárga felkiáltójeles Zászló ikonra (Notifications), és válaszd a "Promote this server to a domain controller" feliratú linket.Erdő létrehozása: A varázslóban válaszd a Add a new forest opciót. Root domain névnek írd be pontosan: suli.org. A jelszó legyen a kért Password123.4-5. Személyre szabott kezelő-ablak (MMC)A puskádban a modulok nevei keverednek. Magyar nyelvű Windows Serveren pontosan ezeket a neveket kell keresned:Nyomd meg a Win + R gombot, írd be: mmc, majd Enter.Nyomj egy Ctrl + M billentyűkombinációt (Beépülő modulok hozzáadása).A bal oldali listából válaszd ki és add hozzá:DNS $\rightarrow$ A felugró ablakban: A következő számítógép $\rightarrow$ Helyi számítógép $\rightarrow$ Befejezés.Teljesítményfigyelő $\rightarrow$ Befejezés (alapértelmezetten a helyi gépet nézi).Csoportházirend-objektum kezelő (Csoportházirend-kezelés) $\rightarrow$ Befejezés.Fájl menü $\rightarrow$ Mentés másként... $\rightarrow$ névnek add meg: Személyre_szabott_MMC.msc és mentsd az asztalra vagy a vizsgáztató által kért mappába.6-11. Címtárobjektumok (OU, Felhasználók, Home könyvtárak)Szervezeti egységek (OU): Az Active Directory Users and Computers (ADUC) konzolban a suli.org gyökéren jobb klikk $\rightarrow$ New $\rightarrow$ Organizational Unit. Hozd létre az igazgatóság, tanárok, és diákok mappákat.Felhasználók tulajdonságai (10. pont): Amikor jobb klikkel létrehozod a felhasználókat és megadod a jelszót, a jelölőnégyzeteket pontosan így állítsd be:[ ] User must change password at next logon $\rightarrow$ KIVELNI A PIPÁT (Ne kérje a változtatást)[ ] User cannot change password $\rightarrow$ (Üresen maradhat)[ ] Password never expires $\rightarrow$ BEPIPÁLNI (Soha ne járjon le)Home meghajtó beállítása (11. pont):Hozz létre a szerver C: meghajtóján egy mappát Home néven.Kattints rá jobb gombbal $\rightarrow$ Properties $\rightarrow$ Sharing fül $\rightarrow$ Advanced Sharing. Pipáld be a mappa megosztását, a megosztási név végére tegyél egy dollárjelet (Home$), hogy rejtett legyen a hálózaton. A Permissions alatt adj Mindenkinek (Everyone) Full Control-t.Nyisd meg a felhasználók tulajdonságait az AD-ban. Jelöld ki akár az összes felhasználót egyszerre, jobb klikk $\rightarrow$ Properties $\rightarrow$ Profile fül.A Home folder résznél válaszd a Connect opciót, állítsd be a Z: betűjelet.Az To: mezőbe pontosan ezt írd be: \localhost\Home$%username% (A %username% változó mentéskor automatikusan átalakul a felhasználó saját nevére, és a Windows automatikusan létrehozza a mappáját a szerveren a kizárólagos NTFS jogosultságokkal!).11-16. Csoportok és Megosztások (ACL) beállításaHozd létre a csoportokat a megfelelő OU-kban (Jobb klikk $\rightarrow$ New $\rightarrow$ Group $\rightarrow$ Global / Security típus).Hálózati megosztás korlátozása (15. pont):Hozz létre egy Kozos mappát a szerveren, oszd meg a hálózaton.Hozz létre benne 3 almappát: Igazgatóság, Tanárok, Diákok.A tiltást az NTFS (Security / Biztonság) fülön kell elvégezni! Kattints például a Diákok mappára jobb gombbal $\rightarrow$ Properties $\rightarrow$ Security fül $\rightarrow$ Advanced.Kattints a Disable inheritance (Öröklődés letiltása) gombra, majd válaszd a "Convert inherited permissions..." opciót.Ezután távolítsd el a listából a sima Users csoportot. Csak az Administrators, a SYSTEM és a diákok AD-s csoport maradjon ott. A diákok csoportnak adj Modify (Módosítás) jogot. Ezt ismételd meg a másik két mappával is (oda csak a saját csoportjuk mehessen be).PowerShell parancsok hibáinak javításaA puskádban szereplő példákban gyári minta adatok (domain.com, OU=gyártás) maradtak. Ha ezt futtatod, hibát kapsz. Íme a javított, vizsgakész parancsok:1. Felhasználó létrehozása a diákok OU-ba:PowerShellNew-ADUser -Name "jojart.emese" -SamAccountName "jojart.emese" -UserPrincipalName "jojart.emese@suli.org" -Path "OU=diákok,DC=suli,DC=org" -AccountPassword (ConvertTo-SecureString "Jelszó123!" -AsPlainText -Force) -Enabled $true
+2. Globális biztonsági csoport létrehozása és tag hozzáadása:(Figyelem: Ha a feladat technikaiak OU-t kér, azt előbb létre kell hoznod az AD-ban, vagy a parancs futtatása előtt módosítanod kell a Path-t egy létező OU-ra!)PowerShellNew-ADGroup -Name "technikai" -GroupScope Global -GroupCategory Security -Path "OU=technikaiak,DC=suli,DC=org"
+
+Add-ADGroupMember -Identity "technikai" -Members "jojart.emese"
+DNS Szolgáltatás beállításaNyisd meg a DNS kezelőt (akár az MMC-ből).Navigálj ide: Szervernév $\rightarrow$ Forward Lookup Zones (Címkeresési zónák) $\rightarrow$ suli.org.A jobb oldali üres területen jobb klikk $\rightarrow$ New Host (A or AAAA)...Name: BiztonsagimentesIP address: 192.168.50.254Kattints a Add Host gombra.Csoportházirend (GPO) hibáinak javításaA puskádban lévő PowerShell parancs hibás volt, mert a Diákok OU-ra linkelte az "Általános" házirendet, de a feladat szövege szerint a mérnökök OU-ra kell alkalmazni!1. Új GPO létrehozása és linkelése (Javított parancs):PowerShellNew-GPO -Name "Általános" | New-GPLink -Target "OU=mérnökök,DC=suli,DC=org"
+2. MSI Szoftvertelepítés beállítása (Kritikus hiba a puskádban!):A csoportházirendben NEM tallózhatod be a szoftvert C:\telepit... elérési úttal. A kliens gépek a saját helyi C: meghajtójukon fogják keresni indításkor, és a telepítés meg fog szakadni.Megoldás: A C:\telepit mappát először meg kell osztanod a hálózaton (pl. telepit néven).A GPO szerkesztőben a szoftver hozzáadásakor a hálózati elérési utat (UNC path) kell beírnod a fájlnévhez: \szerver_neve\telepit\zeal-0.6.1-windows-x64.msi.A szoftvert a Számítógép konfigurációja $\rightarrow$ Házirendek $\rightarrow$ Szoftverbeállítások $\rightarrow$ Szoftvertelepítés alá kell tenni (nem a Beállítások/Preferences alá, ahogy a puskád írta!).3. Jelszóházirend és Hatókör szűkítése:A jelszó minimális élettartamát 0 napra a következő helyen találod: Számítógép konfigurációja $\rightarrow$ Házirendek $\rightarrow$ Windows beállításai $\rightarrow$ Biztonsági beállítások $\rightarrow$ Fiókházirendek $\rightarrow$ Jelszóházirend.Hatókör korlátozása: Ne a biztonsági beállításokban töröld a hitelesített felhasználókat! A GPMC (Csoportházirend-kezelés) főablakában kattints az Általános nevű GPO-ra. A jobb oldali panel alján látni fogod a Security Filtering (Biztonsági szűrés) részt. Jelöld ki az Authenticated Users-t, kattints a Remove (Eltávolítás) gombra, majd a Add gombbal add hozzá a Diákok csoportot.4. Frissítés parancsa:Futtasd a parancssorban: gpupdate /forceII. RÉSZ: LINUX SZERVER TELEPÍTÉS ÉS KONFIGURÁLÁSFájlrendszer, fájlműveletek parancsai (Javítva)A puskádból a # jeleket ki kell venni a parancsok elől, különben a Linux megjegyzésként kezeli őket és nem csinál semmit.Bash# Váltsunk át madmin felhasználóra és kérjünk le tiszta környezetet
+sudo su - madmin
+
+# Mappák létrehozása (a -p kapcsolóval az alkönyvtárat is létrehozza egyszerre)
+mkdir -p ~/proba/masolando
+mkdir ~/archiv
+
+# Fájl létrehozása
+touch ~/proba/masolando/minta1.txt
+
+# Torlendő mappa kényszerített törlése
+rm -rf ~/torlendo
+
+# Fájl másolása az archiv mappába
+cp ~/proba/masolando/minta1.txt ~/archiv/
+
+# Eredeti fájl átnevezése mintafajl.txt-re
+mv ~/proba/masolando/minta1.txt ~/proba/masolando/mintafajl.txt
+
+# Ellenőrzés
+ls -R ~/proba
+ls ~/archiv
+Fájlhozzáférések, ACL-ek - Felhasználók és csoportokA megadott useradd parancs jó, de a jogosultságok beállításánál hibák voltak az elérési utakban és a csoportnevekben.Bash# Csoportok létrehozása
+sudo groupadd vendeg
+sudo groupadd helyi
+
+# Felhasználó létrehozása acbx jelszóval, elsődleges és másodlagos csoporttal
+sudo useradd -m -g helyi -G vendeg -s /bin/bash -p $(openssl passwd -1 acbx) minta1
+
+# Tulajdonosváltás (az madmin home mappájában lévő fájlra hivatkozva)
+sudo chown minta1 /home/madmin/proba/masolando/mintafajl.txt
+
+# Jogosultságok: Tulajdonosnak minden (7), csoportnak és másnak olvasás+futtatás (5)
+sudo chmod 755 /home/madmin/proba/masolando/mintafajl.txt
+
+# Archiv mappa csoportjának átírása vendeg-re (A puskádban elírás volt!)
+sudo chown :vendeg /home/madmin/archiv
+
+# Jogosultságok: Tulajdonos és csoport mindent megkap (77), más semmit (0)
+sudo chmod 770 /home/madmin/archiv
+MySQL szerver konfiguráció (Javítva)Modern Ubuntu rendszereken a mysql_secure_installation script hibát dobhat, ha a root felhasználónak még nincs hagyományos jelszavas hitelesítése bekapcsolva.Először telepítsünk, majd lépjünk be kézzel beállítani a root jelszót és a kért user fiókot:Bashsudo apt update
+sudo apt install -y mysql-server
+
+# Lépjünk be a MySQL-be
+sudo mysql
+A MySQL parancssoron belül (mysql>) futtasd a következő sorokat pontosan:SQL-- Root felhasználó jelszavának beállítása 12345-re
+ALTER USER 'root'@'localhost' IDENTIFIED WITH mysql_native_password BY '12345';
+
+-- Új felhasználó létrehozása (user / 12345) bármely IP-ről (%)
+CREATE USER 'user'@'%' IDENTIFIED BY '12345';
+
+-- Teljes jogosultság megadása az új felhasználónak
+GRANT ALL PRIVILEGES ON *.* TO 'user'@'%' WITH GRANT OPTION;
+
+-- Jogosultságok frissítése és kilépés
+FLUSH PRIVILEGES;
+EXIT;
+Ezután már biztonságosan lefut a parancsod: sudo mysql_secure_installation. A kérdésekre a válaszaid helyesek: No, No, No, Yes, No, Yes.A végén indítsd újra a szolgáltatást: sudo systemctl restart mysql.DHCP szerver konfigurációKérdezd le az interfész pontos nevét: ip a (Nézd meg a hálózati kártyád nevét, pl. enp0s3 vagy eth0).Nyisd meg a fájlt: sudo nano /etc/default/isc-dhcp-serverMódosítsd a kártya nevére (pl. enp0s3):Ini, TOMLINTERFACESv4="enp0s3"
+
+4. Nyisd meg a fő konfigurációt: sudo nano /etc/dhcp/dhcpd.conf
+5. Törölj ki belőle mindent, vagy menj a fájl legvégére, és másold be a **pontos beállításokat**:
+   ```ini
+   subnet 10.0.0.0 netmask 255.255.255.0 {
+     range 10.0.0.100 10.0.0.199;
+     option routers 10.0.0.1;
+     option domain-name-servers 10.0.0.10;
+     default-lease-time 600;
+     max-lease-time 7200;
+   }
+   authoritative;
+   
+(Megjegyzés: A range 10.0.0.100 10.0.0.199 pontosan 100 darab IP-címet oszt ki, ahogy a feladat kéri. A puskádban szereplő 200-as végződés 101 darab címet osztott volna ki, ami pontvesztés).6. Mentés: Ctrl + O, Enter. Kilépés: Ctrl + X.7. Újraindítás és ellenőrzés:Bashsudo systemctl restart isc-dhcp-server
+sudo systemctl status isc-dhcp-server
+
+Tipp a képernyőképekhez (Screenshot)A leírásban szereplő import -window root screenshot.png parancs csak akkor működik Linuxon, ha telepítve van az imagemagick program ÉS grafikus felületet használsz.Mivel a vizsgán valószínűleg tiszta CLI (parancssoros) Ubuntu szervered lesz, a leggyorsabb és legbiztonságosabb megoldás az, ha a gazdagépen (Windows) használod a Win + Shift + S (Képmetsző) parancsot, kijelölöd a VirtualBox ablakát, és azonnal beilleszted (Ctrl + V) a SAJÁT_NÉV_SZERVER_FELADAT.docx fájlba. Ezzel rengeteg időt spórolsz meg!

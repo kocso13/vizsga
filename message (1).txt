@@ -1,0 +1,75 @@
+1-3. Tartományvezérlő (AD DS) beállításaHálózat: Mielőtt a Server Managerben elindítanád a telepítést, a hálózati kártyánál (IPv4) kézzel kell megadnod egy statikus IP-címet (pl. 192.168.50.1), az alhálózati maszkot (255.255.255.0), a DNS kiszolgálóhoz pedig a saját magára mutató IP-címet vagy a 127.0.0.1-et kell beírnod (mivel a gép maga lesz a DNS szerver is).Hiba a leírásban: A leírás említi a dcpromo linket a zászló ikon alatt. Fontos tudni, hogy a modern Windows Serverekben (2012 óta) a dcpromo parancs már elavult. A zászlóra kattintva a "Promote this server to a domain controller" feliratra kell kattintani.Új erdő: A varázslóban a Add a new forest opciót válaszd, és pontosan a suli.org nevet add meg.4-5. Személyre szabott kezelő-ablak (MMC)A megadott leírás lépései jók, de a modulok nevei a magyar nyelvű Windowsban pontosan így szerepelnek:Win + R $\rightarrow$ mmc $\rightarrow$ Enter.Fájl $\rightarrow$ Beépülő modul hozzáadása/eltávolítása... (Ctrl+M).A listából válaszd ki:DNS (A felugró ablakban: A következő számítógép $\rightarrow$ Helyi számítógép $\rightarrow$ Befejezés).Teljesítményfigyelő (Befejezés $\rightarrow$ alapértelmezetten a helyi gépet nézi).Csoportházirend-objektum kezelő (Itt a varázsló megkérdezi, melyik GPO-t nyissa meg alapból, hagyd a Helyi számítógép opción $\rightarrow$ Befejezés).Mentés másként: Személyre_szabott_MMC.msc az asztalra vagy a megadott mappába.6-10. Címtárobjektumok (OU, Felhasználók, Home könyvtárak)Szervezeti egységek (OU): Az Active Directory Users and Computers (ADUC) konzolban a suli.org gyökéren jobb klikk $\rightarrow$ New $\rightarrow$ Organizational Unit. Hozd létre az igazgatóság, tanárok, és diákok mappákat.Felhasználók tulajdonságai (10. pont): Amikor létrehozod a felhasználókat, a jelszó megadásánál a következő két opciót kell pipálnod:[ ] User must change password at next logon $\rightarrow$ KIVELNI (Ne kérje)[ ] User cannot change password $\rightarrow$ (Nem kérték, üresen maradhat)[ ] Password never expires $\rightarrow$ BEPIPÁLNI (Soha ne járjon le)Home meghajtó beállítása (11. pont):Hozz létre a szerveren egy mappát (pl. C:\Home). Meg kell osztani a hálózaton (pl. Home$ néven, hogy rejtett legyen).A felhasználó tulajdonságai között a Profile fülön, a Home folder résznél válaszd a Connect opciót.Állítsd be a Z: betűjelet.Az elérési úthoz ezt írd be: \szerver_neve\Home$%username%. (A %username% változó automatikusan átalakul a felhasználó nevére, és létrehozza a mappáját a megfelelő, kizárólagos NTFS jogosultságokkal).11-16. Csoportok és Megosztások beállításaA kért csoportokat az adott OU-kon belül hozd létre (jobb klikk $\rightarrow$ New $\rightarrow$ Group $\rightarrow$ Global / Security típus).Hálózati megosztás és mappa jogosultságok (15. pont):A közös mappán a Megosztási jogosultságoknál (Sharing) adj Mindenkinek (Everyone) Teljes hozzáférést (Full Control).A korlátozást a Biztonság (Security / NTFS) fülön kell megtenni!Az Igazgatóság mappánál tiltsd le az öröklődést (Advanced $\rightarrow$ Disable inheritance $\rightarrow$ Convert...), távolítsd el a felesleges csoportokat (pl. Users), és csak az Administrators, a SYSTEM és az igazgatóság AD csoport maradjon ott Módosítás (Modify) joggal. Ezt ismételd meg a Tanárok és Diákok mappákkal is a saját csoportjaikkal.PowerShell parancsok hibáinak javításaA megadott puskádban a példaparancsok gyári adatokkal (DC=domain,DC=com, OU=gyártás) vannak kitöltve. A vizsgán a saját tartományodhoz (suli.org) kell igazítani őket!1. Felhasználó létrehozása (Javított parancs):PowerShellNew-ADUser -Name "jojart.emese" -SamAccountName "jojart.emese" -UserPrincipalName "jojart.emese@suli.org" -Path "OU=diákok,DC=suli,DC=org" -AccountPassword (ConvertTo-SecureString "Jelszó123!" -AsPlainText -Force) -Enabled $true
+2. Csoport létrehozása és tag hozzáadása (Javított parancs):Figyelem: A feladat leírásában van egy kis ellentmondás, mert a szöveg szerint a technikaiak OU-ba kéri a csoportot, de a mintában technikai csoport és gyártók csoport szerepel keverve. Ha a technikaiak OU még nem létezik, a csoport létrehozása előtt meg kell adnod, vagy a meglévő diákok/tanárok közé kell tenned.Ha feltételezzük, hogy létrehoztál egy technikaiak OU-t:PowerShellNew-ADGroup -Name "technikai" -GroupScope Global -GroupCategory Security -Path "OU=technikaiak,DC=suli,DC=org"
+
+Add-ADGroupMember -Identity "technikai" -Members "jojart.emese"
+DNS SzolgáltatásA DNS kezelőben (amit az MMC-be is felvettél) a suli.org zónán belül üres területen jobb klikk $\rightarrow$ New Host (A or AAAA)...Name: BiztonsagimentesIP address: 192.168.50.254[ ] Create associated pointer (PTR) record $\rightarrow$ Ezt érdemes bepipálni, ha van fordított zóna.Csoportházirend (GPO) hibáinak javításaA megadott PowerShell parancs hibás, mert a Diákok OU-ra linkeli az "Általános" nevű GPO-t, miközben a feladat szövege szerint a mérnökök szervezeti egységre kell alkalmazni.Javított PowerShell indítás (ha mérnökök az OU):PowerShellNew-GPO -Name "Általános" | New-GPLink -Target "OU=mérnökök,DC=suli,DC=org"
+Megjegyzés: Ha a feladat szövege azt írja, hogy a hatókört szűkítsd le a Diákok csoportra, akkor a GPO-t a mérnökök OU-ra linkeled (mert ott vannak a gépek/felhasználók), de a GPMC-ben a GPO-ra kattintva a Security Filtering (Biztonsági szűrés) részből eltávolítod az Authenticated Users-t, és hozzáadod a Diákok csoportot.Szoftvertelepítés fontossága: A C:\telepit mappát hálózatról elérhetővé kell tenni (megosztás)! A GPO-ba a szoftvertelepítés csomag eléréseként NEM írhatod be, hogy C:\telepit\zeal..., mert a kliens gépek a saját C: meghajtójukon fogják keresni és hibát dobnak. Az elérési útnak így kell kinéznie: \szerver_neve\megosztas_neve\zeal-0.6.1-windows-x64.msi.II. RÉSZ: LINUX SZERVER TELEPÍTÉS ÉS KONFIGURÁLÁSFájlműveletek hibáinak javításaA leírásodban a parancsok előtt # jel szerepel. Linuxban a # a komment jele, vagyis ha ezeket egyben bemásolod, a terminál nem fog semmit végrehajtani. A parancsokat a # nélkül kell beírni!1-4. Pontok helyes parancssorozata:Bash# Váltsunk át madmin felhasználóra (ha nem benne lennénk)
+sudo su - madmin
+
+# Mappák létrehozása (a -p kapcsolóval egyszerre a masolando-t is létrehozhatjuk)
+mkdir -p ~/proba/masolando
+mkdir ~/archiv
+
+# Fájl létrehozása
+touch ~/proba/masolando/minta1.txt
+
+# Torlendo mappa törlése (ha létezik)
+rm -rf ~/torlendo
+
+# Másolás és átnevezés
+cp ~/proba/masolando/minta1.txt ~/archiv/
+mv ~/proba/masolando/minta1.txt ~/proba/masolando/mintafajl.txt
+Felhasználók és csoportok (ACL)A megadott parancs működik, de a jelszó generálásánál figyelni kell:Bashsudo groupadd vendeg
+sudo groupadd helyi
+sudo useradd -m -g helyi -G vendeg -s /bin/bash -p $(openssl passwd -1 acbx) minta1
+Tulajdonosváltás és Jogosultságok:Bash# Tulajdonos minta1 lesz
+sudo chown minta1 /home/madmin/proba/masolando/mintafajl.txt
+
+# Jogosultság: Tulajdonosnak minden (7=rwx), csoportnak és másnak olvasás+futtatás (5=r-x)
+sudo chmod 755 /home/madmin/proba/masolando/mintafajl.txt
+
+# Archiv mappa: vendeg csoporté lesz, jogok: tulajdonos+csoport mindent (77), más semmit (0)
+# Figyelem: A puskádban elírás van (archiveg)! A helyes parancsok:
+sudo chown :vendeg /home/madmin/archiv
+sudo chmod 770 /home/madmin/archiv
+MySQL Szerver konfigurációModern Ubuntu rendszereken (pl. 20.04 vagy 22.04+) a mysql_secure_installation futtatása előtt a root felhasználónak először be kell állítani egy hagyományos jelszavas hitelesítést, különben a script hibát dobhat vagy nem kéri a jelszót.Lépj be a MySQL-be: sudo mysqlMajd futtasd a felhasználó létrehozó parancsokat (a kért user fiók létrehozása minden joggal):SQLALTER USER 'root'@'localhost' IDENTIFIED WITH mysql_native_password BY '12345';
+CREATE USER 'user'@'%' IDENTIFIED BY '12345';
+GRANT ALL PRIVILEGES ON *.* TO 'user'@'%' WITH GRANT OPTION;
+FLUSH PRIVILEGES;
+EXIT;
+Ezután már biztonsággal futtatható a sudo mysql_secure_installation a megadott válaszokkal (No, No, No, Yes, No, Yes).FTP Szerver (vsftpd) és Tűzfal (UFW)A megadott tűzfal parancsok tökéletesek:Bashsudo ufw status
+sudo ufw enable
+sudo ufw allow 20,21,990/tcp
+sudo ufw allow 40000:50000/tcp
+Felhasználói mappa előkészítése (7-10. pont):Bashsudo adduser testuser  # Itt add meg az Abc123456 jelszót
+sudo mkdir /home/testuser/ftp
+sudo chown nobody:nogroup /home/testuser/ftp
+sudo chmod a-w /home/testuser/ftp
+
+sudo mkdir /home/testuser/ftp/fajlok
+sudo chown testuser:testuser /home/testuser/ftp/fajlok
+
+# Fájl másolása madmin-ból testuser-hez (ha létezik a fájl)
+sudo cp /home/madmin/testtext.txt /home/testuser/ftp/fajlok/
+sudo chown testuser:testuser /home/testuser/ftp/fajlok/testtext.txt
+vsftpd.conf konfiguráció (11-13. pont):Nyisd meg a fájlt szerkesztésre: sudo nano /etc/vsftpd.conf. Keresd meg a sorokat és módosítsd/add hozzájuk a következőket:Ini, TOMLanonymous_enable=NO
+local_enable=YES
+write_enable=YES
+chroot_local_user=YES
+allow_writeable_chroot=YES
+
+# Felhasználó bezárása a saját ftp alkönyvtárába
+user_sub_token=$USER
+local_root=/home/$USER/ftp
+
+# Passzív porttartomány (UFW-ben megnyitott portokhoz)
+pasv_min_port=40000
+pasv_max_port=50000
+
+# Felhasználói lista korlátozása
+userlist_enable=YES
+userlist_file=/etc/felhasznalolista.list
+userlist_deny=NO
+Mentés: Ctrl+O, Enter, Kilépés: Ctrl+X.Hozd létre a megengedett felhasználók listáját:Bashecho "testuser" | sudo tee /etc/felhasznalolista.list
+Indítsd újra a szolgáltatást:Bashsudo systemctl restart vsftpd
+Tipp a képernyőképekhezA feladat említi az import -window root screenshot.png parancsot Linux alatt. Ez a parancs csak akkor működik, ha az imagemagick csomag fel van telepítve, és grafikus felületű Ubuntut (X11) használsz. Ha tiszta szerver (CLI) felületed van, a képernyőképeket a gazda számítógépen (Windows) készítsd el a VirtualBox ablakáról a Win + Shift + S billentyűkombinációval, mert így sokkal gyorsabb és kényelmesebb lesz beilleszteni őket a SAJÁT_NÉV_SZERVER_FELADAT.docx dokumentumba!
